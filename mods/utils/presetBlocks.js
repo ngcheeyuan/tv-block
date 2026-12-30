@@ -19,7 +19,24 @@ export const PRESET = [
   { id: 'UC56D-IHcUvLVFTX_8NpQMXg', name: 'Brent Rivera' },
   { id: 'UCvlE5gTbOvjiolFlEm-c_Ow', name: 'Vlad and Niki' },
   { id: 'UCk8GzjMOrta8yxDcKfylJYw', name: '✿ Kids Diana Show' },
-  { id: 'UChGJGhZ9SOOHvBB0Y4DOO_w', name: "Ryan's World" }
+  { id: 'UChGJGhZ9SOOHvBB0Y4DOO_w', name: "Ryan's World" },
+  { id: 'UC2tsySbe9TNrI-xh2lximHA', name: 'A4' },
+  { id: 'UCJplp5SjeGSdVdwsfb9Q7lQ', name: 'Like Nastya' },
+  { id: 'UC_8PAD0Qmi6_gpe77S1Atgg', name: 'Mister Max' },
+  { id: 'UCcartHVtvAUzfajflyeT_Gg', name: 'Miss Katy' },
+  { id: 'UCBXNpF6k2n8dsI6nBH8q4sQ', name: '123 GO!' },
+  { id: 'UC_O-vmjpkom1m5shISID94g', name: '123 GO! CHALLENGE' },
+  { id: 'UC295-Dw_tDNtZXFeAPAW6Aw', name: '5-Minute Crafts' },
+  { id: 'UCvHhQJcsnDEoVMZWA5xnRZA', name: 'La La Life' },
+  { id: 'UCWwqHwqLSrdWMgp5DZG5Dzg', name: 'Troom Troom' },
+  { id: 'UCSf0s2ogUVYpJPuzW1zpAOg', name: 'LankyBox' },
+  { id: 'UCgFXm4TI8htWmCyJ6cVPG_A', name: 'Toys and Colors' },
+  { id: 'UCtNBFUsxj2YVbEc5HquzFqg', name: 'Carter Sharer' },
+  { id: 'UCfw8x3VR-ElcaWW2Tg_jgSA', name: 'Rebecca Zamolo' },
+  { id: 'UC5Hi0UkephOloKgZKLM9e-w', name: 'The Anazala Family' },
+  { id: 'UCI3szCgzGTRBTF_2dVaTZdQ', name: 'Salish' },
+  { id: 'UCZs0WwC0Dn_noiQE2BHSTKg', name: 'Alejo Igoa' },
+  { id: 'UCyps-v4WNjWDnYRKmZ4BUGw', name: 'Airrack' }
 ];
 
 export function addPreset(blocked, seeded, preset = PRESET) {
