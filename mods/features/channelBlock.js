@@ -112,18 +112,44 @@ function addBlockButton(item, row) {
   else context.onLongPress = { innertubeCommand: menu };
 }
 
-function reload() {
-  resolveCommand({ signalAction: { signal: 'RELOAD_PAGE' } });
+// Nothing reloads after a block. What is already on screen is faded out, and pages loaded from then on leave it out.
+// ponytail: checks every tile twice a second once a block or unblock has happened; a MutationObserver if TVs lag.
+const FADED = '0.07';
+const FADE_EVERY_MS = 500;
+let fading;
+
+// Each piece of text on a tile by itself: the channel name can run straight into the view count.
+function textPieces(element) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const pieces = [];
+  while (walker.nextNode()) pieces.push(...walker.currentNode.textContent.split('\u00a0'));
+  return pieces;
+}
+
+function fadeBlocked() {
+  const blocked = configRead('blockedChannels');
+  for (const element of document.querySelectorAll('ytlr-shelf-renderer, ytlr-tile-renderer, yt-lockup-view-model')) {
+    const names = element.tagName === 'YTLR-SHELF-RENDERER'
+      ? [element.querySelector('ytlr-shelf-header')?.innerText.split('\n')[0]] : textPieces(element);
+    if (names.some((name) => isBlocked({ name }, blocked))) element.style.opacity = FADED;
+    else if (element.style.opacity === FADED) element.style.removeProperty('opacity');
+  }
+}
+
+function fadeNow() {
+  fadeBlocked();
+  fading = fading || setInterval(fadeBlocked, FADE_EVERY_MS);
 }
 
 async function block(channel, feedback) {
   const blocked = configRead('blockedChannels');
   if (!blocked.some((b) => b.id === channel.id && b.name === channel.name)) configWrite('blockedChannels', blocked.concat([{ id: channel.id, name: channel.name }]));
-  const timeout = new Promise((resolve) => setTimeout(resolve, 5000));
-  const told = await Promise.race([tellYouTube(feedback, channel).catch(() => false), timeout]);
-  showToast(TITLE, told ? `Blocked ${channel.name}. YouTube was told not to recommend it.` : `Blocked ${channel.name}`);
-  if (configRead('parentPin')) setTimeout(reload, 1500);
-  else showPinPad(null);
+  showToast(TITLE, `Blocked ${channel.name}`);
+  fadeNow();
+  if (!configRead('parentPin')) showPinPad(null);
+  if (await tellYouTube(feedback, channel).catch(() => false)) {
+    showToast(TITLE, `YouTube was told not to recommend ${channel.name}`);
+  }
 }
 
 function showBlockedList() {
@@ -162,11 +188,12 @@ function pinDigit({ digit, channel }) {
   } else if (pin === entered) {
     configWrite('blockedChannels', configRead('blockedChannels').filter((b) => b.id !== channel.id || b.name !== channel.name));
     showToast(TITLE, `Unblocked ${channel.name}`);
+    fadeNow();
   } else {
     showToast(TITLE, 'Wrong PIN');
     return showPinPad(channel, true, 0);
   }
-  setTimeout(reload, 1500);
+  resolveCommand({ signalAction: { signal: 'POPUP_BACK' } });
 }
 
 export function channelBlockAction(action, parameters) {
@@ -194,8 +221,12 @@ document.addEventListener('playing', (event) => {
   const details = player?.getPlayerResponse?.()?.videoDetails;
   const channel = details ? { id: details.channelId, name: details.author } : { name: player?.getVideoData?.()?.author };
   const short = Object.values(player?.getVideoStats?.() || {}).includes('shortspage');
-  if (!short && !isBlocked(channel, configRead('blockedChannels'))) return;
+  const hit = short || isBlocked(channel, configRead('blockedChannels'));
+  event.target.style.visibility = hit ? 'hidden' : '';
+  if (!hit) return;
   event.target.pause();
+  // A preview on a list page is only paused: going back there would leave the page.
+  if (/^(#\/?(\?.*)?)?$|^#\/(search|browse|channel)/.test(location.hash)) return;
   if (Date.now() - stoppedAt < 1000) return;
   stoppedAt = Date.now();
   showToast(TITLE, short ? 'Shorts are blocked' : `${channel.name} is blocked`);
