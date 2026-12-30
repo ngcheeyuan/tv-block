@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { addPreset } from '../utils/presetBlocks.js';
 import assert from 'node:assert/strict';
 import { dropBlockedAutoplay, filterBlocked, isBlocked, pageChannel, listedChannels } from '../utils/channelFilter.js';
 
@@ -75,6 +76,13 @@ test('removes listed channels by ID only, and Shorts compilations by title', () 
   filterBlocked(response, []);
   listedChannels.clear();
   assert.deepEqual(ids(response), ['v2', 'v5']);
+});
+
+test('adds each preset channel once, so an unblocked one stays unblocked', () => {
+  const preset = [{ id: 'UC1', name: 'One' }, { id: 'UC2', name: 'Two' }];
+  const first = addPreset([{ id: 'UC2', name: 'Two', told: true }], [], preset);
+  assert.deepEqual([first.blocked.map((c) => c.name), first.blocked[0].told, first.seeded], [['Two', 'One'], true, ['UC1', 'UC2']]);
+  assert.deepEqual(addPreset([], first.seeded, preset).blocked, []);
 });
 
 test('the channel ID decides when both sides have one', () => {

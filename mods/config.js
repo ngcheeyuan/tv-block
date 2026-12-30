@@ -3,6 +3,7 @@ const defaultConfig = {
   blockedChannels: [],
   parentPin: '',
   blockAiChannels: true,
+  seededChannels: [],
   enableAdBlock: false,
   enableSponsorBlock: false,
   enableSponsorBlockToasts: true,

@@ -3,6 +3,7 @@ import resolveCommand from '../resolveCommand.js';
 import { showToast, showModal, buttonItem, overlayPanelItemListRenderer, MenuServiceItemRenderer } from '../ui/ytUI.js';
 import { getVideoChannel, getFeedbackPanelTokens, sendFeedbackToken, findFeedbackToken } from '../utils/innerTubeCalls.js';
 import { dropBlockedAutoplay, filterBlocked, isBlocked, isShortsCompilation, listedChannels, pageChannel } from '../utils/channelFilter.js';
+import { addPreset } from '../utils/presetBlocks.js';
 
 const PIN_LENGTH = 4;
 const TITLE = 'Channel blocker';
@@ -12,6 +13,10 @@ let digits = '';
 const AI_LIST = 'https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/aislist_blocklist_channelids.txt';
 const AI_LIST_NAME = 'the AI channel list';
 let filtered = false;
+
+const preset = addPreset(configRead('blockedChannels'), configRead('seededChannels'));
+configWrite('blockedChannels', preset.blocked);
+configWrite('seededChannels', preset.seeded);
 
 function loadAiList() {
   if (!configRead('blockAiChannels')) return listedChannels.clear();
