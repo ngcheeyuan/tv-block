@@ -75,7 +75,21 @@ export const PRESET = [
   { id: 'UCGFxggEd77q4FPmEh_x3Zlw', name: 'Baby Doll Series - Official Channel' },
   { id: 'UCdM3gJAtYACI5dsbsc78-aQ', name: 'BoNaNu Kids Show' },
   { id: 'UC2bW_AY9BlbYLGJSXAbjS4Q', name: 'Live Speedy' },
-  { id: 'UCWsDFcIhY2DBi3GB5uykGXA', name: 'IShowSpeed' }
+  { id: 'UCWsDFcIhY2DBi3GB5uykGXA', name: 'IShowSpeed' },
+  { id: 'UCsIpNBcovgWNOQ_Lge7PnMw', name: 'Toys King' },
+  { id: 'UCo6DJdltbIub80bLiyJRv3w', name: 'MrGear' },
+  { id: 'UC2dz2qdzKYMdULhY-Og3HHg', name: 'Discovery Experiment' },
+  { id: 'UCF9fb4HydePdB4cEUW6R55Q', name: 'World Experiments' },
+  { id: 'UC1RQrQblnGXY3Un-SklXEvg', name: 'JANKA BANKA' },
+  { id: 'UCeqMTpWWdiA9wpEfKMFb4jg', name: 'FLife TV' },
+  { id: 'UCep8cVMRr9UZMKQCf7_hO0w', name: 'Life Hero' },
+  { id: 'UCP1vrClG-6iGuFq7ls_NBsw', name: 'Spider-VAMBI' },
+  { id: 'UC47o-eVHiXJi_sXFFEcCcvA', name: 'GreenHero vs' },
+  { id: 'UC7z02fshpXJrjoJO6jNVjHg', name: 'FLAHO Junior' },
+  { id: 'UCzbMCXJWBPyHWA1E8BOHz2Q', name: 'LT Spider Hero' },
+  { id: 'UCytvXu3entsdAQs2xzU29Ow', name: 'TapeeTime' },
+  { id: 'UChCBHudFoBnsF0O1flPXqiQ', name: 'Nick Pro' },
+  { id: 'UCxT2aXBMjIYDvQwPbjoKxSw', name: 'VaniMani Compilations' }
 ];
 
 export function addPreset(blocked, seeded, preset = PRESET) {
