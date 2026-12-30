@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropBlockedAutoplay, filterBlocked, isBlocked, pageChannel } from '../utils/channelFilter.js';
+import { dropBlockedAutoplay, filterBlocked, isBlocked, pageChannel, listedChannels } from '../utils/channelFilter.js';
 
 const BAD = { id: 'UCbad', name: 'Bad Channel' };
 const tile = (contentId, name, id) => ({ tileRenderer: { contentId, contentType: 'TILE_CONTENT_TYPE_VIDEO', metadata: { tileMetadataRenderer: { lines: [{ lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: name, navigationEndpoint: { browseEndpoint: { browseId: id } } }] } } }] } }] } } } });
@@ -66,6 +66,15 @@ test('reports the videos it drops for a blocked channel, also inside a blocked r
   const dropped = [];
   filterBlocked(response, [BAD], null, null, (item) => dropped.push(item.tileRenderer.contentId));
   assert.deepEqual([ids(response), dropped.sort()], [[], ['v1', 'v3']]);
+});
+
+test('removes listed channels by ID only, and Shorts compilations by title', () => {
+  const titled = (id, title) => { const t = tile(id, 'Someone', 'UCx'); t.tileRenderer.metadata.tileMetadataRenderer.title = { simpleText: title }; return t; };
+  listedChannels.add('UClisted');
+  const response = { contents: [shelf([tile('v1', 'Slop', 'UClisted'), tile('v2', 'Slop', 'UCother'), titled('v3', 'Funny TikTok Compilation'), titled('v4', 'lol #shorts'), titled('v5', 'Guitar compilation')])] };
+  filterBlocked(response, []);
+  listedChannels.clear();
+  assert.deepEqual(ids(response), ['v2', 'v5']);
 });
 
 test('the channel ID decides when both sides have one', () => {

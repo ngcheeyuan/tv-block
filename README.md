@@ -8,6 +8,7 @@ Modified on 2026-12-30:
 - **Block whole row** in the same menu removes a topic row, such as "Strategy video games", from the home page.
 - For blocked channels in the home feed, sends YouTube its own "Not interested" and "Don't recommend channel" signals.
 - Blocking does not restart the app: the videos on screen fade out, and pages loaded later leave them out.
+- Hides channels on [AiSList](https://github.com/Override92/AiSList)'s blocklist of AI-made content (CC BY-NC 4.0), by channel ID, and videos titled as Shorts or TikTok compilations. Search results carry no channel ID, so listed channels still show there but do not play. The switch is in Blocked channels.
 - Unblocking needs a 4-digit parent PIN. The list and PIN are stored on the TV.
 - Shorts are always removed.
 - Ad blocking, SponsorBlock and DeArrow are off by default.

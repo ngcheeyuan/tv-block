@@ -2,6 +2,7 @@ const CONFIG_KEY = 'ytaf-configuration';
 const defaultConfig = {
   blockedChannels: [],
   parentPin: '',
+  blockAiChannels: true,
   enableAdBlock: false,
   enableSponsorBlock: false,
   enableSponsorBlockToasts: true,

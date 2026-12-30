@@ -2,17 +2,37 @@ import { configRead, configWrite } from '../config.js';
 import resolveCommand from '../resolveCommand.js';
 import { showToast, showModal, buttonItem, overlayPanelItemListRenderer, MenuServiceItemRenderer } from '../ui/ytUI.js';
 import { getVideoChannel, getFeedbackPanelTokens, sendFeedbackToken, findFeedbackToken } from '../utils/innerTubeCalls.js';
-import { dropBlockedAutoplay, filterBlocked, isBlocked, pageChannel } from '../utils/channelFilter.js';
+import { dropBlockedAutoplay, filterBlocked, isBlocked, isShortsCompilation, listedChannels, pageChannel } from '../utils/channelFilter.js';
 
 const PIN_LENGTH = 4;
 const TITLE = 'Channel blocker';
 let digits = '';
 
+// AiSList (CC BY-NC 4.0): channels its community says mainly publish AI-made videos, AI voices included.
+const AI_LIST = 'https://raw.githubusercontent.com/Override92/AiSList/main/AiSList/aislist_blocklist_channelids.txt';
+const AI_LIST_NAME = 'the AI channel list';
+let filtered = false;
+
+function loadAiList() {
+  if (!configRead('blockAiChannels')) return listedChannels.clear();
+  fetch(AI_LIST).then((response) => (response.ok ? response.text() : Promise.reject(new Error(response.status))))
+    .then((list) => {
+      for (const id of list.match(/^UC[\w-]{22}/gm) || []) listedChannels.add(id);
+      // A home page that arrived before the list did is fetched once more.
+      if (filtered && isHome()) resolveCommand({ signalAction: { signal: 'SOFT_RELOAD_PAGE' } });
+    })
+    .catch((e) => console.error('AI channel list not loaded:', e));
+}
+setTimeout(loadAiList);
+
 export function blockChannels(response) {
   if (!response || !(response.contents || response.continuationContents || response.onResponseReceivedActions)) return;
   const blocked = configRead('blockedChannels');
+  filtered = true;
   dropBlockedAutoplay(response, blocked);
-  filterBlocked(response, blocked, pageChannel(response), addBlockButton, tellYouTubeLater);
+  // YouTube is only told about channels you blocked yourself, never about ones from the list.
+  filterBlocked(response, blocked, pageChannel(response), addBlockButton,
+    (item, channel) => listedChannels.has(channel.id) || tellYouTubeLater(item, channel));
 }
 
 // Rows on the home page and rows headed by a channel or topic can be blocked whole. Not the main row.
@@ -152,8 +172,20 @@ async function block(channel, feedback) {
   }
 }
 
+function setAiList(on) {
+  configWrite('blockAiChannels', on);
+  loadAiList();
+  showToast(TITLE, on ? 'AI channel list is on' : 'AI channel list is off');
+}
+
 function showBlockedList() {
   const blocked = configRead('blockedChannels');
+  const on = configRead('blockAiChannels');
+  const aiList = buttonItem(
+    { title: `AI channel list: ${on ? 'on' : 'off'}`, subtitle: on ? `${listedChannels.size} channels hidden. Select to turn off.` : 'Select to turn on' },
+    { icon: 'EYE_OFF' },
+    [{ customAction: { action: 'AI_LIST_TOGGLE' } }]
+  );
   const buttons = blocked.map((channel) => buttonItem(
     { title: channel.name, subtitle: channel.told ? 'YouTube told not to recommend it. Select to unblock.' : 'Select to unblock' },
     { icon: 'EYE_OFF' },
@@ -163,13 +195,13 @@ function showBlockedList() {
     buttons.push(buttonItem({ title: 'No channels blocked', subtitle: 'Hold OK on a video, then choose Block channel' }, null,
       [{ signalAction: { signal: 'POPUP_BACK' } }]));
   }
-  showModal({ title: 'Blocked channels' }, overlayPanelItemListRenderer(buttons, 0), 'tt-blocked-channels');
+  showModal({ title: 'Blocked channels' }, overlayPanelItemListRenderer([aiList].concat(buttons), 0), 'tt-blocked-channels');
 }
 
 // channel is the one to unblock, or null when choosing the PIN for the first time.
 function showPinPad(channel, update, selected) {
   if (!update) digits = '';
-  const title = configRead('parentPin') ? `Parent PIN to unblock ${channel.name}` : 'Choose a 4-digit parent PIN';
+  const title = configRead('parentPin') ? channel.aiList ? 'Parent PIN to turn off the AI channel list' : `Parent PIN to unblock ${channel.name}` : 'Choose a 4-digit parent PIN';
   const subtitle = '●'.repeat(digits.length) + '○'.repeat(PIN_LENGTH - digits.length);
   const buttons = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => buttonItem({ title: String(digit) }, null,
     [{ customAction: { action: 'PIN_DIGIT', parameters: { digit, channel } } }]));
@@ -185,6 +217,8 @@ function pinDigit({ digit, channel }) {
   if (!pin) {
     configWrite('parentPin', entered);
     showToast(TITLE, 'Parent PIN saved');
+  } else if (pin === entered && channel.aiList) {
+    setAiList(false);
   } else if (pin === entered) {
     configWrite('blockedChannels', configRead('blockedChannels').filter((b) => b.id !== channel.id || b.name !== channel.name));
     showToast(TITLE, `Unblocked ${channel.name}`);
@@ -205,6 +239,12 @@ export function channelBlockAction(action, parameters) {
     case 'BLOCKED_LIST':
       showBlockedList();
       break;
+    case 'AI_LIST_TOGGLE':
+      resolveCommand({ signalAction: { signal: 'POPUP_BACK' } });
+      if (!configRead('blockAiChannels')) setAiList(true);
+      else if (configRead('parentPin')) showPinPad({ aiList: true, name: AI_LIST_NAME });
+      else setAiList(false);
+      break;
     case 'UNBLOCK_CHANNEL':
       showPinPad(parameters);
       break;
@@ -220,7 +260,7 @@ document.addEventListener('playing', (event) => {
   const player = event.target.closest?.('.html5-video-player');
   const details = player?.getPlayerResponse?.()?.videoDetails;
   const channel = details ? { id: details.channelId, name: details.author } : { name: player?.getVideoData?.()?.author };
-  const short = Object.values(player?.getVideoStats?.() || {}).includes('shortspage');
+  const short = Object.values(player?.getVideoStats?.() || {}).includes('shortspage') || isShortsCompilation(details?.title);
   const hit = short || isBlocked(channel, configRead('blockedChannels'));
   event.target.style.visibility = hit ? 'hidden' : '';
   if (!hit) return;

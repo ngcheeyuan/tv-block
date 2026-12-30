@@ -62,9 +62,21 @@ function namesChannel(line, name) {
   return new RegExp(`(^|, | and | & )${escaped}($|, | and | & )`).test(clean(line));
 }
 
+// Channel IDs from a published list, filled in by the app. Matched by ID only: its 94,000 names would hit normal channels.
+export const listedChannels = new Set();
+
+export const isShortsCompilation = (title) => /#shorts?\b/i.test(title || '')
+  || (/compilation/i.test(title || '') && /\b(shorts|tik ?toks?|reels)\b/i.test(title));
+
+const titleOf = (entry) => {
+  const item = unwrap(entry);
+  return text(item?.tileRenderer?.metadata?.tileMetadataRenderer?.title
+    || item?.lockupViewModel?.metadata?.lockupMetadataViewModel?.title);
+};
+
 export function isBlocked(channel, blocked) {
   if (!channel) return false;
-  return blocked.some((b) => (b.id && channel.id)
+  return listedChannels.has(channel.id) || blocked.some((b) => (b.id && channel.id)
     ? b.id === channel.id
     : namesChannel(channel.name, b.name));
 }
@@ -100,7 +112,7 @@ export function filterBlocked(node, blocked, page, onKeep, onDrop) {
     return;
   }
   for (let i = node.length - 1; i >= 0; i--) {
-    if (isShort(node[i])) {
+    if (isShort(node[i]) || isShortsCompilation(titleOf(node[i]))) {
       node.splice(i, 1);
       continue;
     }
