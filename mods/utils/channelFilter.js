@@ -57,7 +57,8 @@ export function isShort(entry) {
 // Joint videos list their channels as "A and B" or "A, B and C", so the name may be one part of the line.
 // ponytail: blocking "Tom" also hides a channel called "Tom and Jerry" where YouTube sends no channel ID.
 function namesChannel(line, name) {
-  if (!clean(name)) return false;
+  // The plain substring check comes first: this runs for every blocked name on every tile.
+  if (!clean(name) || !clean(line).includes(clean(name))) return false;
   const escaped = clean(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|, | and | & )${escaped}($|, | and | & )`).test(clean(line));
 }
