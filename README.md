@@ -9,7 +9,7 @@ Modified on 2026-12-30:
 - Shorts are always removed.
 - Ad blocking, SponsorBlock and DeArrow are off by default.
 
-Add `gh/ngcheeyuan/tv-block` as a module in TizenBrew. After editing `mods/`, run `npm run build` there and commit `dist/`.
+In the TizenBrew module manager, choose **Add GitHub Module** and enter `ngcheeyuan/tv-block`. After editing `mods/`, run `npm run build` there and commit `dist/`.
 
 Tests: `cd mods && node --test test/`
 
