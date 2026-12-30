@@ -5,6 +5,7 @@ A parental-control build of [TizenTube](https://github.com/reisxd/TizenTube) by 
 Modified on 2026-12-30:
 
 - Hold OK on a video and choose **Block channel**. That channel's videos are removed from lists and stopped if opened.
+- **Block whole row** in the same menu removes a topic row, such as "Strategy video games", from the home page.
 - Unblocking needs a 4-digit parent PIN. The list and PIN are stored on the TV.
 - Shorts are always removed.
 - Ad blocking, SponsorBlock and DeArrow are off by default.

@@ -15,7 +15,20 @@ export function blockChannels(response) {
   filterBlocked(response, blocked, pageChannel(response), addBlockButton);
 }
 
-function addBlockButton(item) {
+// Rows on the home page and rows headed by a channel or topic can be blocked whole. Not the main row.
+function canBlockRow(row) {
+  if (!row || /^recommended$/i.test(row.name)) return false;
+  return row.hasAvatar || /^(#\/?(\?.*)?)?$/.test(location.hash);
+}
+
+function menuButton(label, parameters) {
+  return MenuServiceItemRenderer(label, {
+    clickTrackingParams: null,
+    playlistEditEndpoint: { customAction: { action: 'BLOCK_CHANNEL', parameters } }
+  });
+}
+
+function addBlockButton(item, row) {
   const tile = item.tileRenderer;
   const lockup = item.lockupViewModel;
   if (!/_(VIDEO|CHANNEL)$/.test((tile || lockup).contentType || '')) return;
@@ -23,18 +36,14 @@ function addBlockButton(item) {
   const id = (tile || lockup).contentId;
   if (!id) return;
   const title = tile ? tile.metadata?.tileMetadataRenderer?.title?.simpleText : lockup.metadata?.lockupMetadataViewModel?.title?.content;
-  const button = MenuServiceItemRenderer('Block channel', {
-    clickTrackingParams: null,
-    playlistEditEndpoint: {
-      customAction: { action: 'BLOCK_CHANNEL', parameters: isChannel ? { channel: { id, name: title } } : { videoId: id } }
-    }
-  });
+  const buttons = [menuButton('Block channel', isChannel ? { channel: { id, name: title } } : { videoId: id })];
+  if (canBlockRow(row)) buttons.push(menuButton(`Block whole row: ${row.name}`, { channel: { id: row.id, name: row.name } }));
 
   const context = lockup && ((lockup.rendererContext = lockup.rendererContext || {}).commandContext = lockup.rendererContext.commandContext || {});
   const command = tile ? tile.onLongPressCommand : context.onLongPress?.innertubeCommand;
   const items = command?.showMenuCommand?.menu?.menuRenderer?.items;
   if (items) {
-    items.splice(1, 0, button);
+    items.splice(1, 0, ...buttons);
     return;
   }
   const menu = {
@@ -42,7 +51,7 @@ function addBlockButton(item) {
     showMenuCommand: {
       contentId: id,
       title: { simpleText: title || '' },
-      menu: { menuRenderer: { items: [button], trackingParams: null } }
+      menu: { menuRenderer: { items: buttons, trackingParams: null } }
     }
   };
   if (tile) tile.onLongPressCommand = menu;
@@ -55,7 +64,7 @@ function reload() {
 
 function block(channel) {
   const blocked = configRead('blockedChannels');
-  if (!isBlocked(channel, blocked)) configWrite('blockedChannels', blocked.concat([{ id: channel.id, name: channel.name }]));
+  if (!blocked.some((b) => b.id === channel.id && b.name === channel.name)) configWrite('blockedChannels', blocked.concat([{ id: channel.id, name: channel.name }]));
   showToast(TITLE, `Blocked ${channel.name}`);
   if (configRead('parentPin')) setTimeout(reload, 1500);
   else showPinPad(null);
@@ -95,7 +104,7 @@ function pinDigit({ digit, channel }) {
     configWrite('parentPin', entered);
     showToast(TITLE, 'Parent PIN saved');
   } else if (pin === entered) {
-    configWrite('blockedChannels', configRead('blockedChannels').filter((b) => !isBlocked(channel, [b])));
+    configWrite('blockedChannels', configRead('blockedChannels').filter((b) => b.id !== channel.id || b.name !== channel.name));
     showToast(TITLE, `Unblocked ${channel.name}`);
   } else {
     showToast(TITLE, 'Wrong PIN');

@@ -48,6 +48,17 @@ test('finds a blocked name inside a joint video, but not inside a longer name', 
   assert.deepEqual([hit('Bad (TV) Clips'), hit('Not Bad (TV)'), hit('Karl Jobst', 'Karl'), hit('Bad TV')], [false, false, false, false]);
 });
 
+test('removes a blocked topic row and tells the menu which row a video is in', () => {
+  const row = (name, id, items) => ({ shelfRenderer: { headerRenderer: { shelfHeaderRenderer: { avatarLockup: { avatarLockupRenderer: { title: { runs: [{ text: name, navigationEndpoint: { browseEndpoint: { browseId: id } } }] } } } } }, content: { horizontalListRenderer: { items } } } });
+  const make = () => ({ contents: [row('Strategy video games', 'UCtopic', [tile('v1', 'A', 'UCa')]), row('Strategy', 'UCother', [tile('v2', 'B', 'UCb')])] });
+  for (const blocked of [{ id: 'UCtopic', name: 'x' }, { name: 'Strategy video games' }, { name: 'Strategy video games - Topic' }]) {
+    const response = make();
+    const seen = [];
+    filterBlocked(response, [blocked], null, (item, r) => seen.push(r.name));
+    assert.deepEqual([ids(response), seen], [['v2'], ['Strategy']]);
+  }
+});
+
 test('the channel ID decides when both sides have one', () => {
   assert.equal(isBlocked({ id: 'UCbad', name: 'Renamed' }, [BAD]), true);
   assert.equal(isBlocked({ id: 'UCother', name: 'Bad Channel' }, [BAD]), false);

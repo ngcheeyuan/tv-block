@@ -2,7 +2,8 @@
 // A channel is { id, name }. Search results carry only the name, so either may be missing.
 
 const text = (t) => t?.simpleText ?? t?.content ?? (t?.runs || []).map((r) => r.text).join('');
-const clean = (s) => (s || '').trim().toLowerCase();
+// YouTube's own topic channels are called "Music - Topic", while their row is headed "Music".
+const clean = (s) => (s || '').trim().toLowerCase().replace(/ - topic$/, '');
 
 // Videos linked in a description sit inside a sectionRenderer.
 const unwrap = (item) => item?.sectionRenderer || item;
@@ -24,6 +25,23 @@ export function channelOf(entry) {
     return { id: undefined, name: text(part) };
   }
   return null;
+}
+
+// The channel or topic a whole row is headed with.
+export function rowOf(entry) {
+  const shelf = entry?.shelfRenderer;
+  const header = shelf?.headerRenderer?.shelfHeaderRenderer;
+  const avatar = header?.avatarLockup?.avatarLockupRenderer;
+  const title = avatar?.title || header?.title || shelf?.title;
+  const name = text(title);
+  if (!name) return null;
+  const endpoint = title.runs?.[0]?.navigationEndpoint || shelf.endpoint;
+  const id = endpoint?.browseEndpoint?.browseId;
+  return { id: /^UC/.test(id) ? id : undefined, name, hasAvatar: !!avatar };
+}
+
+function isRowBlocked(row, blocked) {
+  return blocked.some((b) => (b.id && b.id === row.id) || (!!clean(b.name) && clean(b.name) === clean(row.name)));
 }
 
 export function isShort(entry) {
@@ -92,8 +110,13 @@ export function filterBlocked(node, blocked, page, onKeep) {
       else if (onKeep) onKeep(unwrap(node[i]));
       continue;
     }
+    const row = rowOf(node[i]);
+    if (row && isRowBlocked(row, blocked)) {
+      node.splice(i, 1);
+      continue;
+    }
     const before = node[i]?.shelfRenderer?.content?.horizontalListRenderer?.items?.length;
-    filterBlocked(node[i], blocked, page, onKeep);
+    filterBlocked(node[i], blocked, page, row && onKeep ? (item) => onKeep(item, row) : onKeep);
     if (before && !node[i].shelfRenderer.content.horizontalListRenderer.items.length) node.splice(i, 1);
   }
 }
