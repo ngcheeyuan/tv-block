@@ -1,0 +1,138 @@
+import { configRead, configWrite } from '../config.js';
+import resolveCommand from '../resolveCommand.js';
+import { showToast, showModal, buttonItem, overlayPanelItemListRenderer, MenuServiceItemRenderer } from '../ui/ytUI.js';
+import { getVideoChannel } from '../utils/innerTubeCalls.js';
+import { dropBlockedAutoplay, filterBlocked, isBlocked, pageChannel } from '../utils/channelFilter.js';
+
+const PIN_LENGTH = 4;
+const TITLE = 'Channel blocker';
+let digits = '';
+
+export function blockChannels(response) {
+  if (!response || !(response.contents || response.continuationContents || response.onResponseReceivedActions)) return;
+  const blocked = configRead('blockedChannels');
+  dropBlockedAutoplay(response, blocked);
+  filterBlocked(response, blocked, pageChannel(response), addBlockButton);
+}
+
+function addBlockButton(item) {
+  const tile = item.tileRenderer;
+  const lockup = item.lockupViewModel;
+  if (!/_(VIDEO|CHANNEL)$/.test((tile || lockup).contentType || '')) return;
+  const isChannel = /_CHANNEL$/.test((tile || lockup).contentType);
+  const id = (tile || lockup).contentId;
+  if (!id) return;
+  const title = tile ? tile.metadata?.tileMetadataRenderer?.title?.simpleText : lockup.metadata?.lockupMetadataViewModel?.title?.content;
+  const button = MenuServiceItemRenderer('Block channel', {
+    clickTrackingParams: null,
+    playlistEditEndpoint: {
+      customAction: { action: 'BLOCK_CHANNEL', parameters: isChannel ? { channel: { id, name: title } } : { videoId: id } }
+    }
+  });
+
+  const context = lockup && ((lockup.rendererContext = lockup.rendererContext || {}).commandContext = lockup.rendererContext.commandContext || {});
+  const command = tile ? tile.onLongPressCommand : context.onLongPress?.innertubeCommand;
+  const items = command?.showMenuCommand?.menu?.menuRenderer?.items;
+  if (items) {
+    items.splice(1, 0, button);
+    return;
+  }
+  const menu = {
+    clickTrackingParams: null,
+    showMenuCommand: {
+      contentId: id,
+      title: { simpleText: title || '' },
+      menu: { menuRenderer: { items: [button], trackingParams: null } }
+    }
+  };
+  if (tile) tile.onLongPressCommand = menu;
+  else context.onLongPress = { innertubeCommand: menu };
+}
+
+function reload() {
+  resolveCommand({ signalAction: { signal: 'RELOAD_PAGE' } });
+}
+
+function block(channel) {
+  const blocked = configRead('blockedChannels');
+  if (!isBlocked(channel, blocked)) configWrite('blockedChannels', blocked.concat([{ id: channel.id, name: channel.name }]));
+  showToast(TITLE, `Blocked ${channel.name}`);
+  if (configRead('parentPin')) setTimeout(reload, 1500);
+  else showPinPad(null);
+}
+
+function showBlockedList() {
+  const blocked = configRead('blockedChannels');
+  const buttons = blocked.map((channel) => buttonItem(
+    { title: channel.name, subtitle: 'Select to unblock (needs the parent PIN)' },
+    { icon: 'EYE_OFF' },
+    [{ customAction: { action: 'UNBLOCK_CHANNEL', parameters: channel } }]
+  ));
+  if (!buttons.length) {
+    buttons.push(buttonItem({ title: 'No channels blocked', subtitle: 'Hold OK on a video, then choose Block channel' }, null,
+      [{ signalAction: { signal: 'POPUP_BACK' } }]));
+  }
+  showModal({ title: 'Blocked channels' }, overlayPanelItemListRenderer(buttons, 0), 'tt-blocked-channels');
+}
+
+// channel is the one to unblock, or null when choosing the PIN for the first time.
+function showPinPad(channel, update, selected) {
+  if (!update) digits = '';
+  const title = configRead('parentPin') ? `Parent PIN to unblock ${channel.name}` : 'Choose a 4-digit parent PIN';
+  const subtitle = '●'.repeat(digits.length) + '○'.repeat(PIN_LENGTH - digits.length);
+  const buttons = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => buttonItem({ title: String(digit) }, null,
+    [{ customAction: { action: 'PIN_DIGIT', parameters: { digit, channel } } }]));
+  showModal({ title, subtitle }, overlayPanelItemListRenderer(buttons, selected || 0), 'tt-parent-pin', update);
+}
+
+function pinDigit({ digit, channel }) {
+  digits += digit;
+  if (digits.length < PIN_LENGTH) return showPinPad(channel, true, digit);
+  const entered = digits;
+  digits = '';
+  const pin = configRead('parentPin');
+  if (!pin) {
+    configWrite('parentPin', entered);
+    showToast(TITLE, 'Parent PIN saved');
+  } else if (pin === entered) {
+    configWrite('blockedChannels', configRead('blockedChannels').filter((b) => !isBlocked(channel, [b])));
+    showToast(TITLE, `Unblocked ${channel.name}`);
+  } else {
+    showToast(TITLE, 'Wrong PIN');
+    return showPinPad(channel, true, 0);
+  }
+  setTimeout(reload, 1500);
+}
+
+export function channelBlockAction(action, parameters) {
+  switch (action) {
+    case 'BLOCK_CHANNEL':
+      if (parameters.channel) block(parameters.channel);
+      else getVideoChannel(parameters.videoId).then(block, () => showToast(TITLE, 'Could not find the channel. Nothing was blocked.'));
+      break;
+    case 'BLOCKED_LIST':
+      showBlockedList();
+      break;
+    case 'UNBLOCK_CHANNEL':
+      showPinPad(parameters);
+      break;
+    case 'PIN_DIGIT':
+      pinDigit(parameters);
+      break;
+  }
+}
+
+// Stops Shorts and blocked channels however the video was started: autoplay, history, a link or casting from a phone.
+let stoppedAt = 0;
+document.addEventListener('playing', (event) => {
+  const player = event.target.closest?.('.html5-video-player');
+  const details = player?.getPlayerResponse?.()?.videoDetails;
+  const channel = details ? { id: details.channelId, name: details.author } : { name: player?.getVideoData?.()?.author };
+  const short = Object.values(player?.getVideoStats?.() || {}).includes('shortspage');
+  if (!short && !isBlocked(channel, configRead('blockedChannels'))) return;
+  event.target.pause();
+  if (Date.now() - stoppedAt < 1000) return;
+  stoppedAt = Date.now();
+  showToast(TITLE, short ? 'Shorts are blocked' : `${channel.name} is blocked`);
+  resolveCommand({ signalAction: { signal: 'HISTORY_BACK' } });
+}, true);

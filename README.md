@@ -1,42 +1,16 @@
-# ▶️ TizenTube
-<p align="center">
-    <img width="600px" src=".github/assets/TizenTube Standalone Banner.png">
-    <br>
-    <sub> TizenTube logo, banner and README by <a href="https://github.com/Zyborg777">@Zyborg777</a> </sub>
-</p>
+# tv-block
 
-**TizenTube** is a TizenBrew module that enhances your favourite streaming websites viewing experience by removing ads and adding support for Sponsorblock. **Now works as a standalone app!**
+A parental-control build of [TizenTube](https://github.com/reisxd/TizenTube) by Reis Can and contributors, for Samsung TVs with [TizenBrew](https://github.com/reisxd/TizenBrew).
 
-** **
-🤖 **Looking for an app for Android TVs?** Check out [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt). It offers everything TizenTube has for Android TVs.
+Modified on 2026-12-30:
 
+- Hold OK on a video and choose **Block channel**. That channel's videos are removed from lists and stopped if opened.
+- Unblocking needs a 4-digit parent PIN. The list and PIN are stored on the TV.
+- Shorts are always removed.
+- Ad blocking, SponsorBlock and DeArrow are off by default.
 
-<p align="left">
-    <a href="https://github.com/reisxd/TizenTubeCobalt/releases/latest">
-        <picture>
-            <img width="250px"
-                src=".github/assets/TizenTube_Cobalt_dl-button.png" />
-        </picture>
-    </a>
-</p>
+Add `gh/ngcheeyuan/tv-block` as a module in TizenBrew. After editing `mods/`, run `npm run build` there and commit `dist/`.
 
-## ❓ How to install
+Tests: `cd mods && node --test test/`
 
-Follow the guide in the [Installation Guide](./docs/README.md).
-
-## ✨ Features
-- 📺 **Picture-in-Picture Mode**
-- 🛑 **Ad Blocker**: Enjoy your favourite streaming website without interruptions from ads.
-- ❗ **SponsorBlock Support**: Automatically skip sponsored segments in videos.
-- ⏭️ **Video Speed Control**: Adjust playback speed to your preference.
-- 🔺 **[DeArrow](https://dearrow.ajay.app/) Support**: Remove clickbait and misleading video titles.
-- ➕ **More to come!** Request features via [issues](https://github.com/reisxd/TizenTube/issues/new).
-
-## 🌐 Community and Support 
-| Links |
-| ------------- |
-| [r/TizenTube Subreddit](https://www.reddit.com/r/TizenTube/)  |
-| [Discord Server](https://discord.gg/m2P7v8Y2qR)  | 
-| [Telegram](https://t.me/tizentubeofficial)  |
-| [Matrix Space](https://matrix.to/#/!BLE5ubNYktI30e8K0j:matrix.6513006.xyz)  |
-| [Report Issues / Request Features](https://github.com/reisxd/TizenTube/issues)  |
+Licensed under GPL-3.0, like TizenTube. See `LICENSE`.

@@ -8,6 +8,7 @@ import { t } from 'i18next';
 import { requestNextAndNavigateChannel, getFeedbackPanelTokens, sendFeedbackToken } from './utils/innerTubeCalls.js';
 import qrcode from 'qrcode-npm';
 import showGuideSettings from './ui/sidebarModification.js';
+import { channelBlockAction } from './features/channelBlock.js';
 
 export default function resolveCommand(cmd, _) {
     // resolveCommand function is pretty OP, it can do from opening modals, changing client settings and way more.
@@ -323,6 +324,8 @@ function customAction(action, parameters) {
             }
             window.screenTurnedOffAt = Date.now();
             break;
+        default:
+            channelBlockAction(action, parameters);
     }
 }
 

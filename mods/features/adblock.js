@@ -5,6 +5,7 @@ import { timelyAction, longPressData, MenuServiceItemRenderer, ShelfRenderer, Ti
 import { findFeedbackToken } from '../utils/innerTubeCalls.js';
 import { PatchSettings } from '../ui/customYTSettings.js';
 import { t } from 'i18next';
+import { blockChannels } from './channelBlock.js';
 
 /**
  * This is a minimal reimplementation of the following uBlock Origin rule:
@@ -317,6 +318,12 @@ JSON.parse = function () {
     console.error('An error occured while processing the JSON:', e);
   }
 
+  try {
+    blockChannels(r);
+  } catch (e) {
+    console.error('Channel blocking failed:', e);
+  }
+
   return r;
 };
 
@@ -324,7 +331,7 @@ JSON.parse = function () {
 
 const origStringify = JSON.stringify;
 JSON.stringify = function (value, replacer, space) {
-  if (value?.playbackContext?.contentPlaybackContext) {
+  if (configRead('enableAdBlock') && value?.playbackContext?.contentPlaybackContext) {
     const copiedValue = JSON.parse(origStringify(value));
     if (!copiedValue.playbackContext.contentPlaybackContext.isInlinePlaybackNoAd) {
       copiedValue.playbackContext.contentPlaybackContext.isInlinePlaybackNoAd = true;
@@ -359,16 +366,6 @@ function processShelves(shelves, shouldAddPreviews = true) {
         addPreviews(shelve.shelfRenderer.content.horizontalListRenderer.items);
       }
       shelve.shelfRenderer.content.horizontalListRenderer.items = hideVideo(shelve.shelfRenderer.content.horizontalListRenderer.items);
-      if (!configRead('enableShorts')) {
-        if (shelve.shelfRenderer.tvhtml5ShelfRendererType === 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS') {
-          shelves.splice(shelves.indexOf(shelve), 1);
-          continue;
-        }
-        shelve.shelfRenderer.content.horizontalListRenderer.items = shelve.shelfRenderer.content.horizontalListRenderer.items.filter(item => item.tileRenderer?.tvhtml5ShelfRendererType !== 'TVHTML5_TILE_RENDERER_TYPE_SHORTS');
-        shelve.shelfRenderer.content.horizontalListRenderer.items = shelve.shelfRenderer.content.horizontalListRenderer.items.filter(item => item.lockupViewModel?.contentType !== 'LOCKUP_CONTENT_TYPE_SHORT');
-
-        shelve.shelfRenderer.content.horizontalListRenderer.items = shelve.shelfRenderer.content.horizontalListRenderer.items.filter(item => !item.tileRenderer?.onSelectCommand?.reelWatchEndpoint);
-      }
     }
   }
 }
@@ -399,12 +396,12 @@ function addPreviews(items) {
 
 function deArrowify(items) {
   for (const item of items) {
-    if (item.adSlotRenderer) {
+    if (item.adSlotRenderer && configRead('enableAdBlock')) {
       const index = items.indexOf(item);
       items.splice(index, 1);
       continue;
     }
-    if (!item.tileRenderer && item.lockupViewModel) continue;
+    if (!item.tileRenderer) continue;
     if (!item?.lockupViewModel?.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') continue;
     if (configRead('enableDeArrow')) {
       const videoID = item.tileRenderer.contentId || item.lockupViewModel.contentId;

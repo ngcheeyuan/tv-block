@@ -9,6 +9,12 @@ const qrcodes = {};
 export default function modernUI(update, parameters) {
     const settings = [
         {
+            name: 'Blocked channels',
+            icon: 'EYE_OFF',
+            value: null,
+            action: { customAction: { action: 'BLOCKED_LIST' } }
+        },
+        {
             name: t('settings.supportTT.title'),
             icon: 'MONEY_HEART',
             value: null,
@@ -284,11 +290,6 @@ export default function modernUI(update, parameters) {
                 {
                     name: t('settings.options.misc.options.longPress'),
                     value: 'enableLongPress'
-                },
-                {
-                    name: t('settings.options.misc.options.shorts'),
-                    icon: 'YOUTUBE_SHORTS_FILL_24',
-                    value: 'enableShorts'
                 },
                 {
                     name: t('settings.options.misc.options.videoPreviews'),

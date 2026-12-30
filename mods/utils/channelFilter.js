@@ -1,0 +1,99 @@
+// Pure functions: no TV or YouTube globals, so test/channelFilter.test.mjs runs them in Node.
+// A channel is { id, name }. Search results carry only the name, so either may be missing.
+
+const text = (t) => t?.simpleText ?? t?.content ?? (t?.runs || []).map((r) => r.text).join('');
+const clean = (s) => (s || '').trim().toLowerCase();
+
+// Videos linked in a description sit inside a sectionRenderer.
+const unwrap = (item) => item?.sectionRenderer || item;
+
+export function channelOf(entry) {
+  const item = unwrap(entry);
+  const tile = item?.tileRenderer;
+  if (tile) {
+    const metadata = tile.metadata?.tileMetadataRenderer;
+    if (tile.contentType === 'TILE_CONTENT_TYPE_CHANNEL') return { id: tile.contentId, name: text(metadata?.title) };
+    const byline = metadata?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text;
+    return { id: byline?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId, name: text(byline) };
+  }
+  const lockup = item?.lockupViewModel;
+  if (lockup) {
+    const metadata = lockup.metadata?.lockupMetadataViewModel;
+    if (lockup.contentType === 'LOCKUP_CONTENT_TYPE_CHANNEL') return { id: lockup.contentId, name: text(metadata?.title) };
+    const part = metadata?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text;
+    return { id: undefined, name: text(part) };
+  }
+  return null;
+}
+
+export function isShort(entry) {
+  const item = unwrap(entry);
+  const tile = item?.tileRenderer;
+  const lockup = item?.lockupViewModel;
+  return /_SHORTS?$/.test(lockup?.contentType || tile?.tvhtml5ShelfRendererType || tile?.contentType || '')
+    || item?.shelfRenderer?.tvhtml5ShelfRendererType === 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS'
+    || !!tile?.onSelectCommand?.reelWatchEndpoint
+    || !!lockup?.rendererContext?.commandContext?.onTap?.innertubeCommand?.reelWatchEndpoint;
+}
+
+// Joint videos list their channels as "A and B" or "A, B and C", so the name may be one part of the line.
+// ponytail: blocking "Tom" also hides a channel called "Tom and Jerry" where YouTube sends no channel ID.
+function namesChannel(line, name) {
+  if (!clean(name)) return false;
+  const escaped = clean(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|, | and | & )${escaped}($|, | and | & )`).test(clean(line));
+}
+
+export function isBlocked(channel, blocked) {
+  if (!channel) return false;
+  return blocked.some((b) => (b.id && channel.id)
+    ? b.id === channel.id
+    : namesChannel(channel.name, b.name));
+}
+
+// The channel whose own page this response is, if it is one. Its videos do not name their channel.
+export function pageChannel(response) {
+  for (const service of response?.responseContext?.serviceTrackingParams || []) {
+    for (const param of service.params || []) {
+      if (param.key === 'browse_id' && /^UC/.test(param.value)) return { id: param.value };
+    }
+  }
+  return null;
+}
+
+// Autoplay and the Next button keep their video outside the lists. Without them the video just ends.
+export function dropBlockedAutoplay(response, blocked) {
+  const results = response?.contents?.singleColumnWatchNextResults;
+  const overlay = response?.playerOverlays?.playerOverlayRenderer;
+  const bylines = (results?.autoplay?.autoplay?.sets || [])
+    .map((set) => set.nextVideoRenderer?.maybeHistoryEndpointRenderer?.item?.previewButtonRenderer?.byline)
+    .concat([overlay?.autoplay?.playerOverlayAutoplayRenderer?.byline]);
+  if (!bylines.some((byline) => isBlocked({ name: text(byline) }, blocked))) return;
+  if (results) delete results.autoplay;
+  if (overlay) delete overlay.autoplay;
+}
+
+// Removes Shorts and blocked channels' items from every list in the response, in place, and calls onKeep for the rest.
+export function filterBlocked(node, blocked, page, onKeep) {
+  if (!node || typeof node !== 'object') return;
+  if (!Array.isArray(node)) {
+    for (const key of Object.keys(node)) filterBlocked(node[key], blocked, page, onKeep);
+    return;
+  }
+  for (let i = node.length - 1; i >= 0; i--) {
+    if (isShort(node[i])) {
+      node.splice(i, 1);
+      continue;
+    }
+    const channel = channelOf(node[i]);
+    if (channel) {
+      const known = channel.id || clean(channel.name) ? channel : page;
+      if (isBlocked(known, blocked)) node.splice(i, 1);
+      else if (onKeep) onKeep(unwrap(node[i]));
+      continue;
+    }
+    const before = node[i]?.shelfRenderer?.content?.horizontalListRenderer?.items?.length;
+    filterBlocked(node[i], blocked, page, onKeep);
+    if (before && !node[i].shelfRenderer.content.horizontalListRenderer.items.length) node.splice(i, 1);
+  }
+}

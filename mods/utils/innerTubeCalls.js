@@ -48,6 +48,24 @@ function requestNextAndNavigateChannel(params) {
     });
 }
 
+// The channel that owns a video, as YouTube's watch page gives it.
+function getVideoChannel(videoId) {
+    const mappings = Object.values(window._yttv).find(a => a && a.mappings);
+    const KabukiInnerTubeClient = mappings.get('KabukiInnerTubeClient');
+
+    return new Promise((resolve, reject) => {
+        KabukiInnerTubeClient.fetch({ path: '/youtubei/v1/next', payload: { videoId } }).subscribe((response) => {
+            const contents = response?.contents?.singleColumnWatchNextResults?.results?.results?.contents;
+            const section = contents?.find(item => item.itemSectionRenderer)?.itemSectionRenderer;
+            const owner = section?.contents?.find(item => item.videoMetadataRenderer)?.videoMetadataRenderer?.owner?.videoOwnerRenderer;
+            const id = owner?.navigationEndpoint?.browseEndpoint?.browseId;
+            const name = owner?.title?.simpleText || (owner?.title?.runs || []).map(run => run.text).join('');
+            if (id && name) resolve({ id, name });
+            else reject(new Error('no owner for ' + videoId));
+        }, reject);
+    });
+}
+
 function getGuide() {
     const mappings = Object.values(window._yttv).find(a => a && a.mappings);
     const KabukiInnerTubeClient = mappings.get('KabukiInnerTubeClient');
@@ -132,6 +150,7 @@ function sendFeedbackToken(feedbackToken) {
 export {
     requestNextAndNavigateChannel,
     getGuide,
+    getVideoChannel,
     findFeedbackToken,
     getFeedbackPanelTokens,
     sendFeedbackToken

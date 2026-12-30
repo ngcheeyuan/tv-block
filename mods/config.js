@@ -1,7 +1,9 @@
 const CONFIG_KEY = 'ytaf-configuration';
 const defaultConfig = {
-  enableAdBlock: true,
-  enableSponsorBlock: true,
+  blockedChannels: [],
+  parentPin: '',
+  enableAdBlock: false,
+  enableSponsorBlock: false,
   enableSponsorBlockToasts: true,
   sponsorBlockManualSkips: ['intro', 'outro', 'filler'],
   enableSponsorBlockSponsor: true,
@@ -15,7 +17,7 @@ const defaultConfig = {
   enableSponsorBlockHighlight: true,
   videoSpeed: 1,
   preferredVideoQuality: 'auto',
-  enableDeArrow: true,
+  enableDeArrow: false,
   enableDeArrowThumbnails: false,
   focusContainerColor: '#0f0f0f',
   routeColor: '#0f0f0f',
@@ -23,7 +25,6 @@ const defaultConfig = {
   enableHqThumbnails: false,
   enableChapters: true,
   enableLongPress: true,
-  enableShorts: true,
   dontCheckUpdateUntil: 0,
   enableWhoIsWatchingMenu: false,
   permanentlyEnableWhoIsWatchingMenu: false,
