@@ -1,7 +1,7 @@
 import { configRead, configWrite } from '../config.js';
 import resolveCommand from '../resolveCommand.js';
 import { showToast, showModal, buttonItem, overlayPanelItemListRenderer, MenuServiceItemRenderer } from '../ui/ytUI.js';
-import { getVideoChannel } from '../utils/innerTubeCalls.js';
+import { getVideoChannel, getFeedbackPanelTokens, sendFeedbackToken, findFeedbackToken } from '../utils/innerTubeCalls.js';
 import { dropBlockedAutoplay, filterBlocked, isBlocked, pageChannel } from '../utils/channelFilter.js';
 
 const PIN_LENGTH = 4;
@@ -12,13 +12,67 @@ export function blockChannels(response) {
   if (!response || !(response.contents || response.continuationContents || response.onResponseReceivedActions)) return;
   const blocked = configRead('blockedChannels');
   dropBlockedAutoplay(response, blocked);
-  filterBlocked(response, blocked, pageChannel(response), addBlockButton);
+  filterBlocked(response, blocked, pageChannel(response), addBlockButton, tellYouTubeLater);
 }
 
 // Rows on the home page and rows headed by a channel or topic can be blocked whole. Not the main row.
 function canBlockRow(row) {
   if (!row || /^recommended$/i.test(row.name)) return false;
-  return row.hasAvatar || /^(#\/?(\?.*)?)?$/.test(location.hash);
+  return row.hasAvatar || isHome();
+}
+
+const isHome = () => /^(#\/?(\?.*)?)?$/.test(location.hash);
+
+// What YouTube's own "Not interested" and "Don't recommend channel" buttons would send for this video.
+// Home page only: the same menu on the History page removes videos from the history instead.
+function feedbackOf(item) {
+  if (!isHome()) return null;
+  const command = item.tileRenderer ? item.tileRenderer.onLongPressCommand
+    : item.lockupViewModel?.rendererContext?.commandContext?.onLongPress?.innertubeCommand;
+  const panel = command?.showEngagementPanelEndpoint;
+  if (panel?.identifier?.tag && panel.globalConfiguration?.params) {
+    return { panelId: panel.identifier.tag, params: panel.globalConfiguration.params };
+  }
+  const tokens = [];
+  for (const entry of command?.showMenuCommand?.menu?.menuRenderer?.items || []) {
+    const button = entry.menuServiceItemRenderer || entry.menuNavigationItemRenderer;
+    const endpoint = button?.serviceEndpoint || button?.navigationEndpoint;
+    if (endpoint?.customAction?.action === 'DONT_RECOMMEND_CHANNEL') return endpoint.customAction.parameters;
+    const label = button?.text?.simpleText || (button?.text?.runs || []).map((run) => run.text).join('');
+    if (/not interested|don.t recommend/i.test(label)) tokens.push(findFeedbackToken(endpoint));
+  }
+  return tokens.some(Boolean) ? { tokens: tokens.filter(Boolean) } : null;
+}
+
+// Resolves to true only when YouTube says it processed the feedback.
+async function tellYouTube(feedback, channel) {
+  if (!feedback) return false;
+  const tokens = feedback.tokens || (await getFeedbackPanelTokens(feedback.panelId, feedback.params)).slice(0, 2);
+  let processed = tokens.length > 0;
+  for (const token of tokens) {
+    const response = await sendFeedbackToken(token);
+    processed = processed && !!response?.feedbackResponses?.[0]?.isProcessed;
+  }
+  if (processed) {
+    configWrite('blockedChannels', configRead('blockedChannels').map((b) => (isBlocked(channel, [b]) ? { ...b, told: true } : b)));
+  }
+  return processed;
+}
+
+// Channels blocked earlier: tell YouTube each time it still recommends one, one video at a time.
+// ponytail: at most 20 videos per launch, so a full feed does not send a burst of requests.
+const TOLD_PER_LAUNCH = 20;
+const toldVideos = [];
+let telling = Promise.resolve();
+function tellYouTubeLater(item, channel) {
+  const feedback = feedbackOf(item);
+  const id = (item.tileRenderer || item.lockupViewModel).contentId;
+  if (!feedback || toldVideos.includes(id) || toldVideos.length >= TOLD_PER_LAUNCH) return;
+  toldVideos.push(id);
+  telling = telling
+    .then(() => new Promise((resolve) => setTimeout(resolve, 1500)))
+    .then(() => tellYouTube(feedback, channel))
+    .catch((e) => console.error('Channel feedback failed:', e));
 }
 
 function menuButton(label, parameters) {
@@ -36,7 +90,7 @@ function addBlockButton(item, row) {
   const id = (tile || lockup).contentId;
   if (!id) return;
   const title = tile ? tile.metadata?.tileMetadataRenderer?.title?.simpleText : lockup.metadata?.lockupMetadataViewModel?.title?.content;
-  const buttons = [menuButton('Block channel', isChannel ? { channel: { id, name: title } } : { videoId: id })];
+  const buttons = [menuButton('Block channel', isChannel ? { channel: { id, name: title } } : { videoId: id, feedback: feedbackOf(item) })];
   if (canBlockRow(row)) buttons.push(menuButton(`Block whole row: ${row.name}`, { channel: { id: row.id, name: row.name } }));
 
   const context = lockup && ((lockup.rendererContext = lockup.rendererContext || {}).commandContext = lockup.rendererContext.commandContext || {});
@@ -62,10 +116,12 @@ function reload() {
   resolveCommand({ signalAction: { signal: 'RELOAD_PAGE' } });
 }
 
-function block(channel) {
+async function block(channel, feedback) {
   const blocked = configRead('blockedChannels');
   if (!blocked.some((b) => b.id === channel.id && b.name === channel.name)) configWrite('blockedChannels', blocked.concat([{ id: channel.id, name: channel.name }]));
-  showToast(TITLE, `Blocked ${channel.name}`);
+  const timeout = new Promise((resolve) => setTimeout(resolve, 5000));
+  const told = await Promise.race([tellYouTube(feedback, channel).catch(() => false), timeout]);
+  showToast(TITLE, told ? `Blocked ${channel.name}. YouTube was told not to recommend it.` : `Blocked ${channel.name}`);
   if (configRead('parentPin')) setTimeout(reload, 1500);
   else showPinPad(null);
 }
@@ -73,7 +129,7 @@ function block(channel) {
 function showBlockedList() {
   const blocked = configRead('blockedChannels');
   const buttons = blocked.map((channel) => buttonItem(
-    { title: channel.name, subtitle: 'Select to unblock (needs the parent PIN)' },
+    { title: channel.name, subtitle: channel.told ? 'YouTube told not to recommend it. Select to unblock.' : 'Select to unblock' },
     { icon: 'EYE_OFF' },
     [{ customAction: { action: 'UNBLOCK_CHANNEL', parameters: channel } }]
   ));
@@ -117,7 +173,7 @@ export function channelBlockAction(action, parameters) {
   switch (action) {
     case 'BLOCK_CHANNEL':
       if (parameters.channel) block(parameters.channel);
-      else getVideoChannel(parameters.videoId).then(block, () => showToast(TITLE, 'Could not find the channel. Nothing was blocked.'));
+      else getVideoChannel(parameters.videoId).then((channel) => block(channel, parameters.feedback), () => showToast(TITLE, 'Could not find the channel. Nothing was blocked.'));
       break;
     case 'BLOCKED_LIST':
       showBlockedList();

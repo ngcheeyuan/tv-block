@@ -91,11 +91,12 @@ export function dropBlockedAutoplay(response, blocked) {
   if (overlay) delete overlay.autoplay;
 }
 
-// Removes Shorts and blocked channels' items from every list in the response, in place, and calls onKeep for the rest.
-export function filterBlocked(node, blocked, page, onKeep) {
+// Removes Shorts and blocked channels' items from every list in the response, in place.
+// Calls onDrop for each blocked channel's item it removes and onKeep for the items it leaves.
+export function filterBlocked(node, blocked, page, onKeep, onDrop) {
   if (!node || typeof node !== 'object') return;
   if (!Array.isArray(node)) {
-    for (const key of Object.keys(node)) filterBlocked(node[key], blocked, page, onKeep);
+    for (const key of Object.keys(node)) filterBlocked(node[key], blocked, page, onKeep, onDrop);
     return;
   }
   for (let i = node.length - 1; i >= 0; i--) {
@@ -106,17 +107,16 @@ export function filterBlocked(node, blocked, page, onKeep) {
     const channel = channelOf(node[i]);
     if (channel) {
       const known = channel.id || clean(channel.name) ? channel : page;
-      if (isBlocked(known, blocked)) node.splice(i, 1);
-      else if (onKeep) onKeep(unwrap(node[i]));
+      if (isBlocked(known, blocked)) {
+        const [item] = node.splice(i, 1);
+        if (onDrop) onDrop(unwrap(item), known);
+      } else if (onKeep) onKeep(unwrap(node[i]));
       continue;
     }
     const row = rowOf(node[i]);
-    if (row && isRowBlocked(row, blocked)) {
-      node.splice(i, 1);
-      continue;
-    }
     const before = node[i]?.shelfRenderer?.content?.horizontalListRenderer?.items?.length;
-    filterBlocked(node[i], blocked, page, row && onKeep ? (item) => onKeep(item, row) : onKeep);
-    if (before && !node[i].shelfRenderer.content.horizontalListRenderer.items.length) node.splice(i, 1);
+    filterBlocked(node[i], blocked, page, row && onKeep ? (item) => onKeep(item, row) : onKeep, onDrop);
+    const emptied = before && !node[i].shelfRenderer.content.horizontalListRenderer.items.length;
+    if (emptied || (row && isRowBlocked(row, blocked))) node.splice(i, 1);
   }
 }

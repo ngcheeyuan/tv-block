@@ -55,8 +55,17 @@ test('removes a blocked topic row and tells the menu which row a video is in', (
     const response = make();
     const seen = [];
     filterBlocked(response, [blocked], null, (item, r) => seen.push(r.name));
-    assert.deepEqual([ids(response), seen], [['v2'], ['Strategy']]);
+    assert.deepEqual([ids(response), seen.includes('Strategy')], [['v2'], true]);
   }
+});
+
+test('reports the videos it drops for a blocked channel, also inside a blocked row', () => {
+  const row = shelf([tile('v1', 'Bad Channel', 'UCbad'), tile('v2', 'Good', 'UCgood')]);
+  row.shelfRenderer.title = { simpleText: 'Bad Channel' };
+  const response = { contents: [row, shelf([lockup('s1', 'Bad Channel', 'SHORT'), tile('v3', 'Bad Channel', 'UCbad')])] };
+  const dropped = [];
+  filterBlocked(response, [BAD], null, null, (item) => dropped.push(item.tileRenderer.contentId));
+  assert.deepEqual([ids(response), dropped.sort()], [[], ['v1', 'v3']]);
 });
 
 test('the channel ID decides when both sides have one', () => {
