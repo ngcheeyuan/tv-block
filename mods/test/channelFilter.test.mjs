@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { addPreset } from '../utils/presetBlocks.js';
+import { addPreset, validChannels } from '../utils/presetBlocks.js';
 import assert from 'node:assert/strict';
 import { dropBlockedAutoplay, filterBlocked, isBlocked, pageChannel, listedChannels } from '../utils/channelFilter.js';
 
@@ -105,4 +105,10 @@ test('empties the blocked channel page, whose videos do not name the channel', (
   filterBlocked(bad, [BAD], pageChannel(bad));
   filterBlocked(good, [BAD], pageChannel(good));
   assert.deepEqual([ids(bad), ids(good)], [[], ['v1']]);
+});
+
+test('takes only well-formed channels from the published list', () => {
+  const good = { id: 'UCyagEfIN1okQ-s996XAqCFQ', name: 'Zhong' };
+  assert.deepEqual(validChannels([{ ...good, extra: 1 }, { id: 'UCshort', name: 'x' }, { id: good.id }, { id: good.id, name: ' ' }, null]), [good]);
+  assert.deepEqual(validChannels({ message: 'Not Found' }), []);
 });

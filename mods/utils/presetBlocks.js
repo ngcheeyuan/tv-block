@@ -99,3 +99,8 @@ export function addPreset(blocked, seeded, preset = PRESET) {
     seeded: seeded.concat(fresh.map((channel) => channel.id))
   };
 }
+
+// The published list comes from the network, so only well-formed entries are taken.
+export const validChannels = (list) => (Array.isArray(list) ? list : [])
+  .filter((c) => c && /^UC[\w-]{22}$/.test(c.id) && typeof c.name === 'string' && c.name.trim())
+  .map((c) => ({ id: c.id, name: c.name }));

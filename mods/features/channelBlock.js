@@ -3,7 +3,7 @@ import resolveCommand from '../resolveCommand.js';
 import { showToast, showModal, buttonItem, overlayPanelItemListRenderer, MenuServiceItemRenderer } from '../ui/ytUI.js';
 import { getVideoChannel, getFeedbackPanelTokens, sendFeedbackToken, findFeedbackToken } from '../utils/innerTubeCalls.js';
 import { dropBlockedAutoplay, filterBlocked, isBlocked, isShortsCompilation, listedChannels, pageChannel } from '../utils/channelFilter.js';
-import { addPreset } from '../utils/presetBlocks.js';
+import { addPreset, validChannels } from '../utils/presetBlocks.js';
 
 const PIN_LENGTH = 4;
 const TITLE = 'Channel blocker';
@@ -14,9 +14,29 @@ const AI_LIST = 'https://raw.githubusercontent.com/Override92/AiSList/main/AiSLi
 const AI_LIST_NAME = 'the AI channel list';
 let filtered = false;
 
-const preset = addPreset(configRead('blockedChannels'), configRead('seededChannels'));
-configWrite('blockedChannels', preset.blocked);
-configWrite('seededChannels', preset.seeded);
+// Channels found by the nightly search job. Like the preset, each is added once, so an unblocked channel stays unblocked.
+const NIGHTLY_LIST = 'https://raw.githubusercontent.com/ngcheeyuan/tv-block/blocklist/blocked.json';
+
+// Returns whether any channel was new.
+function addToBlocked(channels) {
+  const seeded = configRead('seededChannels');
+  const added = addPreset(configRead('blockedChannels'), seeded, channels);
+  if (added.seeded.length === seeded.length) return false;
+  configWrite('blockedChannels', added.blocked);
+  configWrite('seededChannels', added.seeded);
+  return true;
+}
+addToBlocked();
+
+function loadNightlyList() {
+  fetch(NIGHTLY_LIST).then((response) => (response.ok ? response.json() : Promise.reject(new Error(response.status))))
+    .then((list) => {
+      // A home page that arrived before the list did is fetched once more.
+      if (addToBlocked(validChannels(list)) && filtered && isHome()) resolveCommand({ signalAction: { signal: 'SOFT_RELOAD_PAGE' } });
+    })
+    .catch((e) => console.error('Nightly block list not loaded:', e));
+}
+setTimeout(loadNightlyList);
 
 function loadAiList() {
   if (!configRead('blockAiChannels')) return listedChannels.clear();
